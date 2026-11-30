@@ -109,6 +109,18 @@
   .dim { opacity:.55; }
   label.chk { display:flex; align-items:center; gap:8px; font-weight:normal; }
   label.chk input { width:auto; }
+
+  /* class days list */
+  #cdDet { margin:10px 0 4px; border:2px solid #CDBF9C; border-radius:12px; background:#fff; padding:2px 10px; }
+  #cdDet > summary { cursor:pointer; padding:10px 0; font-weight:bold; font-size:15px; }
+  .cdm { margin:6px 0; }
+  .cdm > summary { cursor:pointer; padding:7px 0; font-weight:bold; font-size:14px; color:#6b5a2e; }
+  .cdgrid { display:flex; flex-wrap:wrap; gap:6px; padding:2px 0 10px; }
+  .cdgrid button { min-width:62px; padding:6px 8px; border:2px solid var(--ink); background:var(--ink); color:var(--gold); border-radius:10px; font-size:14px; font-weight:bold; line-height:1.2; cursor:pointer; text-align:center; }
+  .cdgrid button small { display:block; font-size:11px; font-weight:600; opacity:.85; }
+  .cdgrid button.hol { background:#F6D98B; color:#4a3a10; border-color:#B88A1E; }
+  .cdgrid button.sel { outline:3px solid #2e9e5b; outline-offset:1px; }
+  #cdNote { color:#6b5a2e; font-size:14px; padding:6px 0 10px; }
 </style>
 
 <style>
@@ -504,6 +516,10 @@ body.ta #topbar .x-brand b{letter-spacing:2px}
       <div id="attView">
         <label for="classDate" data-i18n="dateLabel">Class date</label>
         <input id="classDate" type="date" onchange="loadDay()">
+        <details id="cdDet">
+          <summary id="cdSum">Class days</summary>
+          <div id="cdBox"><div id="cdNote">Loading...</div></div>
+        </details>
         <div id="holBanner" class="hide">
           <div class="hol" id="holText"></div>
           <button class="btn alt full" onclick="unHoliday()" data-i18n="holRemove">Remove holiday</button>
@@ -2872,7 +2888,7 @@ var qrcode = function() {
 
 </script>
 <script>
-  var PAGE_VERSION = 'v19';
+  var PAGE_VERSION = 'v20';
   // When this page is hosted on an ordinary website (not inside Apps Script), talk to the Apps Script
   // web app over the internet instead. Inside Apps Script, google.script.run exists and this is skipped.
   var API_URL = 'https://script.google.com/macros/s/AKfycbxD74on2jJNX-HtPQZwf8CU8SVxQWtsp_otFu0BBMik2qSzgUyvry8RKs-MJFaRDQA5/exec';
@@ -3138,13 +3154,62 @@ var qrcode = function() {
       el('classDate').value = todayStr();
       feesMonth = todayStr().slice(0, 7);
       showSub('att');
-      return loadStudentsFull().then(function () { loadFeesTab(); return loadDay(); });
+      return loadStudentsFull().then(function () { loadFeesTab(); loadClassDays(); return loadDay(); });
     }).catch(function (e) { note('lockMsg', e.message === 'Wrong PIN' ? t('wrongPin') : t('noUnlock', errT(e.message)), 'err'); });
   }
   function lockAgain() {
     PIN = ''; marks = {}; students = []; studentsFull = []; feesData = null; payOpen = ''; editing = '';
     el('markBox').classList.add('hide'); el('lockBox').classList.remove('hide');
     applyLang();
+  }
+
+  /* ---------- teacher: list of all class days ---------- */
+  var classDays = [];
+  var MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  function loadClassDays() {
+    return call('getClassDays', PIN).then(function (d) { classDays = d || []; renderClassDays(); })
+      .catch(function () {
+        el('cdSum').textContent = 'Class days';
+        el('cdBox').innerHTML = '<div id="cdNote">The class day list needs the latest Code.gs to be deployed in Apps Script.</div>';
+      });
+  }
+  function renderClassDays() {
+    var box = el('cdBox'), sel = el('classDate').value;
+    var taught = classDays.filter(function (d) { return !d.holiday && (d.present + d.absent) > 0; });
+    var last = taught.length ? taught[0].date : '';
+    el('cdSum').textContent = taught.length + ' class day' + (taught.length === 1 ? '' : 's') + (last ? ' - last: ' + fmtDate(last) : '');
+    box.innerHTML = '';
+    if (!classDays.length) { var n = document.createElement('div'); n.id = 'cdNote'; n.textContent = 'No class days saved yet. Mark attendance and the day will appear here.'; box.appendChild(n); return; }
+    var groups = [], idx = {};
+    classDays.forEach(function (d) {
+      var m = d.date.slice(0, 7);
+      if (!(m in idx)) { idx[m] = groups.length; groups.push({ m: m, days: [] }); }
+      groups[idx[m]].days.push(d);
+    });
+    groups.forEach(function (g, gi) {
+      var det = document.createElement('details'); det.className = 'cdm'; if (gi === 0) det.open = true;
+      var cnt = g.days.filter(function (d) { return !d.holiday; }).length, hc = g.days.length - cnt;
+      var sm = document.createElement('summary');
+      sm.textContent = MONS[+g.m.slice(5) - 1] + ' ' + g.m.slice(0, 4) + ' - ' + cnt + ' class' + (cnt === 1 ? '' : 'es') + (hc ? ', ' + hc + ' holiday' + (hc === 1 ? '' : 's') : '');
+      det.appendChild(sm);
+      var grid = document.createElement('div'); grid.className = 'cdgrid';
+      g.days.forEach(function (d) {
+        var p = d.date.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
+        var b = document.createElement('button'); b.type = 'button';
+        b.className = (d.holiday !== null && d.holiday !== undefined ? 'hol' : '') + (d.date === sel ? ' sel' : '');
+        b.appendChild(document.createTextNode(DOW[dt.getDay()] + ' ' + (+p[2])));
+        var sub = document.createElement('small');
+        sub.textContent = (d.holiday !== null && d.holiday !== undefined) ? 'Holiday' : (d.present + 'P ' + d.absent + 'A');
+        b.appendChild(sub);
+        b.title = d.holiday ? ('Holiday - ' + d.holiday) : '';
+        b.onclick = function () {
+          el('classDate').value = d.date; el('cdDet').open = false;
+          loadDay().then(function () { var t = el('dayBox').classList.contains('hide') ? el('holBanner') : el('dayBox'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+        };
+        grid.appendChild(b);
+      });
+      det.appendChild(grid); box.appendChild(det);
+    });
   }
 
   /* ---------- teacher: attendance and holidays ---------- */
@@ -3154,7 +3219,7 @@ var qrcode = function() {
     if (!date) { marks = {}; holidayNow = null; renderHoliday(); renderStudents(); return Promise.resolve(); }
     return call('getDay', PIN, date).then(function (d) {
       marks = (d && d.marks) || {}; holidayNow = d ? d.holiday : null;
-      renderHoliday(); renderStudents();
+      renderHoliday(); renderStudents(); if (classDays.length) renderClassDays();
     }).catch(function (e) { note('markMsg', errT(e.message), 'err'); });
   }
   function renderHoliday() {
@@ -3169,13 +3234,13 @@ var qrcode = function() {
     if (!date) { note('holMsg', t('pickDate'), 'err'); return; }
     call('setHoliday', PIN, date, el('holNote').value.trim()).then(function () {
       el('holNote').value = ''; el('holDetails').open = false;
-      note('holMsg', t('holDone'), 'ok'); loadFeesTab(); return loadDay();
+      note('holMsg', t('holDone'), 'ok'); loadFeesTab(); loadClassDays(); return loadDay();
     }).catch(function (e) { note('holMsg', errT(e.message), 'err'); });
   }
   function unHoliday() {
     var date = el('classDate').value;
     call('removeHoliday', PIN, date).then(function () {
-      note('holMsg', t('holGone'), 'ok'); loadFeesTab(); return loadDay();
+      note('holMsg', t('holGone'), 'ok'); loadFeesTab(); loadClassDays(); return loadDay();
     }).catch(function (e) { note('holMsg', errT(e.message), 'err'); });
   }
   function renderStudents() {
@@ -3216,7 +3281,7 @@ var qrcode = function() {
     call('saveDay', PIN, date, list).then(function (r) {
       var msg = t('saved', fmtDate(date), r.present, r.absent);
       if (unmarked) msg += t('unmarked', unmarked);
-      note('markMsg', msg, 'ok'); loadFeesTab();
+      note('markMsg', msg, 'ok'); loadFeesTab(); loadClassDays();
       renderAbsentFollowUp(absent, date);
     }).catch(function (e) { note('markMsg', t('notSaved', errT(e.message)), 'err'); })
       .then(function () { el('saveBtn').disabled = false; el('saveBtn').textContent = t('save'); });
@@ -3351,7 +3416,7 @@ var qrcode = function() {
           sv.disabled = true;
           call('updateStudent', PIN, s.name, { name: n1.value, phone: n2.value, fee: n3.value, active: cb.checked }).then(function () {
             editing = ''; note('stuMsg', t('updated'), 'ok');
-            return loadStudentsFull().then(function () { loadFeesTab(); return loadDay(); });
+            return loadStudentsFull().then(function () { loadFeesTab(); loadClassDays(); return loadDay(); });
           }).catch(function (e) { note('stuMsg', errT(e.message), 'err'); sv.disabled = false; });
         };
         var cn = mkEl('button', 'btn alt', t('cancel'));
@@ -3369,7 +3434,7 @@ var qrcode = function() {
     call('addStudent', PIN, name, el('newPhone').value.trim(), el('newFee').value.trim()).then(function (added) {
       el('newName').value = ''; el('newPhone').value = ''; el('newFee').value = '';
       note('addMsg', t('added', added), 'ok');
-      return loadStudentsFull().then(function () { loadFeesTab(); return loadDay(); });
+      return loadStudentsFull().then(function () { loadFeesTab(); loadClassDays(); return loadDay(); });
     }).catch(function (e) { note('addMsg', errT(e.message), 'err'); });
   }
 
