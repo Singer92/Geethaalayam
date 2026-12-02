@@ -2934,7 +2934,7 @@ var qrcode = function() {
 
 </script>
 <script>
-  var PAGE_VERSION = 'v27';
+  var PAGE_VERSION = 'v29';
   var GRP = '';   // '' = in-person students, 'online' = online students (kept in separate tabs)
   // When this page is hosted on an ordinary website (not inside Apps Script), talk to the Apps Script
   // web app over the internet instead. Inside Apps Script, google.script.run exists and this is skipped.
@@ -3106,15 +3106,7 @@ var qrcode = function() {
   function renderFees(r) {
     var f = r.fees; if (!f) return null;
     var wrap = document.createElement('div');
-    if (!f.due) {
-      var left = f.perPack - f.done;
-      var pr = document.createElement('div'); pr.className = 'progress';
-      pr.textContent = t('progress', f.done, f.perPack) + (left ? t('moreToGo', left) : '');
-      var bar = document.createElement('div'); bar.className = 'bar';
-      var fill = document.createElement('i'); fill.style.width = Math.round(f.done / f.perPack * 100) + '%';
-      bar.appendChild(fill); pr.appendChild(bar); wrap.appendChild(pr);
-      return wrap;
-    }
+    if (!f.due) return null;                 // no progress line for now; only the "fees due" box shows when a pack is finished
     var box = document.createElement('div'); box.className = 'fee';
     var h2 = document.createElement('h2'); h2.textContent = t('gentle'); box.appendChild(h2);
     var p1 = document.createElement('p');
